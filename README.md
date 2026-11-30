@@ -21,41 +21,8 @@ Dependency analysis and visualization. Inspired by Arch Linux `debtap`.
 ./tools-sigmaos.sh install
 ```
 
-## Usage
-
-```bash
-# Analyze package dependencies
-sigmaos-debtap analyze firefox
-
-# Show dependency tree
-sigmaos-debtap tree firefox
-
-# Find circular dependencies
-sigmaos-debtap circular
-
-# Find orphaned packages
-sigmaos-debtap orphans
-
-# Explain why package is installed
-sigmaos-debtap why python
-
-# Show removal impact
-sigmaos-debtap whatif firefox
-```
-
 ## Commands
 
-| Command | Description |
-|---------|-------------|
-| `analyze` | Analyze package dependencies |
-| `tree` | Show dependency tree |
-| `circular` | Find circular dependencies |
-| `orphans` | Find orphaned packages |
-| `why` | Explain why a package is installed |
-| `whatif` | Show what would happen if package is removed |
+`sigmaos-debtap` — DEB to Arch package converter.
 
-## See Also
-
-- [SigmaOS-pkg-solver](https://github.com/AaryanSinghChauhan09/SigmaOS-pkg-solver) - Package solver
-- [SigmaOS-pacman](https://github.com/AaryanSinghChauhan09/SigmaOS-pacman) - Pacman wrapper
-- [SigmaOS-pacman-contrib](https://github.com/AaryanSinghChauhan09/SigmaOS-pacman-contrib) - pacman-contrib utilities
+- `convert/build/install`
