@@ -30,6 +30,19 @@ success() { echo -e "${GREEN}[debtap]${RESET} $*"; }
 warn()    { echo -e "${YELLOW}[debtap]${RESET} $*"; }
 err()     { echo -e "${RED}[debtap]${RESET} $*" >&2; }
 
+# Package-query shims: prefer the native SigmaOS pacman engine. `qi`
+# emits pacman -Qi-compatible field labels so downstream greps work
+# unchanged.
+if command -v sigmaos-pacman >/dev/null 2>&1; then
+    qi()  { sigmaos-pacman qi "$@"; }
+    pq()  { sigmaos-pacman installed "$@" >/dev/null 2>&1; }
+    pql() { sigmaos-pacman list --print '%n' 2>/dev/null; }
+else
+    qi()  { pacman -Qi "$@"; }
+    pq()  { pacman -Q "$@" >/dev/null 2>&1; }
+    pql() { pql; }
+fi
+
 usage() {
     cat <<'EOF'
 sigmaos-debtap — Dependency analysis and visualization
@@ -61,13 +74,13 @@ EOF
 # Get package dependencies
 get_deps() {
     local pkg="$1"
-    pacman -Qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
+    qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
 }
 
 # Get reverse dependencies
 get_reverse_deps() {
     local pkg="$1"
-    pacman -Qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
+    qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
 }
 
 # Analyze command
@@ -80,7 +93,7 @@ cmd_analyze() {
         exit 2
     fi
 
-    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+    if ! pq "$pkg"; then
         err "Package not installed: $pkg"
         exit 1
     fi
@@ -90,7 +103,7 @@ cmd_analyze() {
     echo "---"
 
     # Get package info
-    pacman -Qi "$pkg" 2>/dev/null | head -20
+    qi "$pkg" 2>/dev/null | head -20
     echo ""
 
     # Get dependencies
@@ -99,7 +112,7 @@ cmd_analyze() {
     if [[ -n "$deps" ]]; then
         echo "$deps" | while read -r dep; do
             dep_name=$(echo "$dep" | cut -d' ' -f1)
-            if pacman -Q "$dep_name" >/dev/null 2>&1; then
+            if pq "$dep_name"; then
                 echo "  ✓ $dep"
             else
                 echo "  ✗ $dep (not installed)"
@@ -176,7 +189,7 @@ cmd_circular() {
     echo ""
 
     # Get all installed packages
-    ALL_PACKAGES=$(pacman -Qq 2>/dev/null)
+    ALL_PACKAGES=$(pql)
 
     # Simple circular dependency detection
     declare -A VISITED
@@ -227,13 +240,13 @@ cmd_orphans() {
     echo ""
 
     # Get all installed packages
-    ALL_PACKAGES=$(pacman -Qq 2>/dev/null)
+    ALL_PACKAGES=$(pql)
 
     # Find packages with no reverse dependencies
     ORPHANS=()
     for pkg in $ALL_PACKAGES; do
         # Skip essential packages
-        if pacman -Qi "$pkg" 2>/dev/null | grep -q "Required By.*None"; then
+        if qi "$pkg" 2>/dev/null | grep -q "Required By.*None"; then
             ORPHANS+=("$pkg")
         fi
     done
@@ -244,7 +257,7 @@ cmd_orphans() {
         warn "Found ${#ORPHANS[@]} orphaned package(s):"
         echo ""
         for orphan in "${ORPHANS[@]}"; do
-            size=$(pacman -Qi "$orphan" 2>/dev/null | grep "Installed Size" | cut -d: -f2 | tr -d ' ' || echo "unknown")
+            size=$(qi "$orphan" 2>/dev/null | grep "Installed Size" | cut -d: -f2 | tr -d ' ' || echo "unknown")
             echo "  $orphan ($size)"
         done
         echo ""
@@ -262,7 +275,7 @@ cmd_why() {
         exit 2
     fi
 
-    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+    if ! pq "$pkg"; then
         err "Package not installed: $pkg"
         exit 1
     fi
@@ -287,7 +300,7 @@ cmd_why() {
         # Recursively show why the reverse dependency is installed
         if [[ "$rdep" != "None" ]]; then
             rdep_name=$(echo "$rdep" | cut -d' ' -f1)
-            if pacman -Q "$rdep_name" >/dev/null 2>&1; then
+            if pq "$rdep_name"; then
                 rdep_reverse=$(get_reverse_deps "$rdep_name")
                 if [[ -n "$rdep_reverse" && "$rdep_reverse" != "None" ]]; then
                     echo "    └─ Required by: $rdep_reverse"
@@ -308,7 +321,7 @@ cmd_whatif() {
         exit 2
     fi
 
-    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+    if ! pq "$pkg"; then
         err "Package not installed: $pkg"
         exit 1
     fi
@@ -333,7 +346,7 @@ cmd_whatif() {
     echo ""
 
     err "Removing $pkg will break these packages!"
-    info "Use 'pacman -Rs $pkg' to remove dependencies too"
+    info "Use 'sigmaos-pacman removedeps $pkg' to remove dependencies too"
 }
 
 # Main
