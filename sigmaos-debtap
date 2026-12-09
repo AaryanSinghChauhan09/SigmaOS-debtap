@@ -40,7 +40,7 @@ if command -v sigmaos-pacman >/dev/null 2>&1; then
 else
     qi()  { pacman -Qi "$@"; }
     pq()  { pacman -Q "$@" >/dev/null 2>&1; }
-    pql() { pql; }
+    pql() { pacman -Qq 2>/dev/null; }
 fi
 
 usage() {
@@ -71,16 +71,23 @@ into the package management system, similar to Arch's debtap.
 EOF
 }
 
+# Tokenize a pacman dependency list: entries are whitespace/comma
+# separated and may carry version constraints (`foo>=1.0-1`) which are
+# stripped so `pacman -Q` lookups use the bare package name.
+dep_tokens() {
+    tr ',' ' ' | tr -s ' ' '\n' | sed 's/[=<>].*$//' | grep -v '^$'
+}
+
 # Get package dependencies
 get_deps() {
     local pkg="$1"
-    qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
+    qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2- | dep_tokens
 }
 
-# Get reverse dependencies
+# Get reverse dependencies ("None" filtered — it is not a package)
 get_reverse_deps() {
     local pkg="$1"
-    qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
+    qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2- | dep_tokens | grep -v '^None$'
 }
 
 # Analyze command
@@ -136,8 +143,8 @@ cmd_analyze() {
     echo ""
 
     # Count total dependencies
-    dep_count=$(echo "$deps" | grep -c . || echo 0)
-    reverse_count=$(echo "$reverse_deps" | grep -c . || echo 0)
+    dep_count=$(echo "$deps" | grep -c . || true)
+    reverse_count=$(echo "$reverse_deps" | grep -c . || true)
 
     info "Summary: $dep_count dependencies, $reverse_count reverse dependencies"
 }
@@ -216,10 +223,12 @@ cmd_circular() {
 
         deps=$(get_deps "$pkg" 2>/dev/null || echo "")
         if [[ -n "$deps" ]]; then
-            echo "$deps" | while read -r dep; do
+            # process substitution (not a pipeline) so VISITED /
+            # RECURSION_STACK / CIRCULAR_FOUND persist in this shell
+            while read -r dep; do
                 dep_name=$(echo "$dep" | cut -d' ' -f1)
                 check_circular "$dep_name" "$path -> $dep_name"
-            done
+            done < <(echo "$deps")
         fi
 
         unset RECURSION_STACK[$pkg]
@@ -245,10 +254,15 @@ cmd_orphans() {
     # Find packages with no reverse dependencies
     ORPHANS=()
     for pkg in $ALL_PACKAGES; do
-        # Skip essential packages
-        if qi "$pkg" 2>/dev/null | grep -q "Required By.*None"; then
-            ORPHANS+=("$pkg")
+        # Skip essential packages — they are never orphaned
+        if qi "$pkg" 2>/dev/null | grep -q "^Essential.*yes"; then
+            continue
         fi
+        # No reverse dependencies means nothing requires this package
+        if ! qi "$pkg" 2>/dev/null | grep -q "Required By.*None"; then
+            continue
+        fi
+        ORPHANS+=("$pkg")
     done
 
     if [[ ${#ORPHANS[@]} -eq 0 ]]; then
