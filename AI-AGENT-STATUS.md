@@ -10,8 +10,8 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Description:** Dependency analysis and visualization. Analyze package dependencies, find circular dependencies, identify orphans, and explain package relationships. Inspired by Arch Linux debtap.
 - **Implementation:** Shell tool(s): sigmaos-debtap
 - **Language:** shell · **Maturity:** Stable
-- **Tests:** no `tests/` dir · **CI workflows:** 1
-- **Last commit:** docs: refresh AI-AGENT-STATUS.md (generated status, connections, agent rules) (2026-12-09)
+- **Tests:** `tests/` present · **CI workflows:** 1
+- **Last commit:** fix(debian): close Debian parity & test gaps and update STATUS.md (2026-12-09)
 - **Working tree:** clean
 
 ## Connection status
