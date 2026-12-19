@@ -1,6 +1,6 @@
 ---
 name: sigmaos-debtap-maintenance
-description: Maintain SigmaOS-debtap (sigmaos): Dependency analysis and visualization. Analyze package dependencies, find circular dependencies, identify orphans, and explain package relationships. Inspired by Arch Linux debtap.
+description: "Maintain SigmaOS-debtap (sigmaos): Dependency analysis and visualization. Analyze package dependencies, find circular dependencies, identify orphans, and explain package relationships. Inspired by Arch Linux debtap."
 ---
 
 # SigmaOS-debtap Maintenance & Parity Skill
