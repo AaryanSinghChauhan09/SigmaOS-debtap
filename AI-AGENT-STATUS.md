@@ -8,7 +8,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-debtap
 - **Description:** Dependency analysis and visualization. Analyze package dependencies, find circular dependencies, identify orphans, and explain package relationships. Inspired by Arch Linux debtap.
-- **Implementation:** Rust crate — 1 source file(s), ~158 LOC + shell tool(s): `sigmaos-debtap`
+- **Implementation:** Rust — 2 source file(s), ~206 LOC + 2 shell script(s), ~89 LOC + shell tool(s): `sigmaos-debtap`
 - **Language:** rust · **Maturity:** Stable
 - **Tests:** `tests/` present · **CI workflows:** 1
 - **Last commit:** docs: add cargo gate for Rust crate alongside shell tool (2026-12-21)
