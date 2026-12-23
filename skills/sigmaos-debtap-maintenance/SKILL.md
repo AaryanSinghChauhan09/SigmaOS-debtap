@@ -21,7 +21,7 @@ Use this skill whenever modifying `SigmaOS-debtap` code, tests, manifests, or do
 | **License** | GPL-3.0-or-later |
 | **Tier** | Not declared in COMPONENT.toml |
 | **Provides** | "package_manager" |
-| **Depends on** | "sigmaos-pacman", "sigmaos-pkg-solver" |
+| **Depends on** | "SigmaOS-pacman", "SigmaOS-pkg-solver" |
 
 ## 2. Current Status
 
