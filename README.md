@@ -27,6 +27,12 @@ Dependency analysis and visualization. Inspired by Arch Linux `debtap`.
 
 - `convert/build/install`
 
+## What's next
+
+- Declared next milestone: Integration with sigmaos-pkg-solver
+- Regression-watch: keep parity audits green, respond to fleet issues, and document behavior changes in `wiki/`.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
 ## See Also
 
 - [SigmaOS](https://github.com/AaryanSinghChauhan09/SigmaOS) — fleet connector & registry
