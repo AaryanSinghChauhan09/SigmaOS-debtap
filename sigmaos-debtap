@@ -30,6 +30,24 @@ success() { echo -e "${GREEN}[debtap]${RESET} $*"; }
 warn()    { echo -e "${YELLOW}[debtap]${RESET} $*"; }
 err()     { echo -e "${RED}[debtap]${RESET} $*" >&2; }
 
+json_escape() {
+    local s="$1"
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    printf '%s' "$s"
+}
+
+# Emit a JSON array of strings, one per line of stdin.
+emit_json_str_array() {
+    local first=1 line
+    while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        (( first )) && first=0 || printf ','
+        printf '\n    "%s"' "$(json_escape "$line")"
+    done
+    printf '\n  '
+}
+
 # Package-query shims: prefer the native SigmaOS pacman engine. `qi`
 # emits pacman -Qi-compatible field labels so downstream greps work
 # unchanged.
@@ -50,10 +68,10 @@ sigmaos-debtap — Dependency analysis and visualization
 Usage: sigmaos-debtap <command> [options]
 
 Commands:
-  analyze     Analyze package dependencies
+  analyze     Analyze package dependencies [--json]
   tree        Show dependency tree
-  circular    Find circular dependencies
-  orphans     Find orphaned packages
+  circular    Find circular dependencies [--json]
+  orphans     Find orphaned packages [--json]
   why         Explain why a package is installed
   whatif      Show what would happen if package is removed
   help        Show this help
@@ -81,18 +99,25 @@ dep_tokens() {
 # Get package dependencies
 get_deps() {
     local pkg="$1"
-    qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2- | dep_tokens
+    qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2- | dep_tokens || true
 }
 
 # Get reverse dependencies ("None" filtered — it is not a package)
 get_reverse_deps() {
     local pkg="$1"
-    qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2- | dep_tokens | grep -v '^None$'
+    qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2- | dep_tokens | grep -v '^None$' || true
 }
 
 # Analyze command
 cmd_analyze() {
-    local pkg="$1"
+    local pkg="" json=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --json) json=1 ;;
+            -*) echo "Unknown option: $arg" >&2; exit 2 ;;
+            *) pkg="$arg" ;;
+        esac
+    done
 
     if [[ -z "$pkg" ]]; then
         err "Package name required"
@@ -103,6 +128,20 @@ cmd_analyze() {
     if ! pq "$pkg"; then
         err "Package not installed: $pkg"
         exit 1
+    fi
+
+    if (( json )); then
+        deps=$(get_deps "$pkg")
+        reverse_deps=$(get_reverse_deps "$pkg")
+        dep_count=$(echo "$deps" | grep -c . || true)
+        reverse_count=$(echo "$reverse_deps" | grep -c . || true)
+        printf '{"package":"%s","dependencies":[' "$(json_escape "$pkg")"
+        printf '%s' "$deps" | emit_json_str_array
+        printf '],"required_by":['
+        printf '%s' "$reverse_deps" | emit_json_str_array
+        printf '],"dependency_count":%s,"reverse_dependency_count":%s}\n' \
+            "$dep_count" "$reverse_count"
+        return 0
     fi
 
     echo ""
@@ -192,8 +231,15 @@ cmd_tree() {
 
 # Circular dependencies command
 cmd_circular() {
-    info "Checking for circular dependencies..."
-    echo ""
+    local json=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --json) json=1 ;;
+            *) echo "Unknown option: $arg" >&2; exit 2 ;;
+        esac
+    done
+    (( json )) || info "Checking for circular dependencies..."
+    (( json )) || echo ""
 
     # Get all installed packages
     ALL_PACKAGES=$(pql)
@@ -202,14 +248,18 @@ cmd_circular() {
     declare -A VISITED
     declare -A RECURSION_STACK
     CIRCULAR_FOUND=false
+    CYCLES=()
 
     check_circular() {
         local pkg="$1"
         local path="$2"
 
         if [[ -n "${RECURSION_STACK[$pkg]:-}" ]]; then
-            echo -e "${RED}Circular dependency found:${RESET}"
-            echo "  $path -> $pkg"
+            CYCLES+=("$path -> $pkg")
+            (( json )) || {
+                echo -e "${RED}Circular dependency found:${RESET}"
+                echo "  $path -> $pkg"
+            }
             CIRCULAR_FOUND=true
             return
         fi
@@ -238,6 +288,21 @@ cmd_circular() {
         check_circular "$pkg" "$pkg"
     done
 
+    if (( json )); then
+        if [[ "$CIRCULAR_FOUND" == true ]]; then
+            printf '{"circular":true,"cycles":['
+            local first=1 cycle
+            for cycle in "${CYCLES[@]}"; do
+                (( first )) && first=0 || printf ','
+                printf '\n    "%s"' "$(json_escape "$cycle")"
+            done
+            printf '\n  ]}\n'
+        else
+            printf '{"circular":false,"cycles":[]}\n'
+        fi
+        return 0
+    fi
+
     if [[ "$CIRCULAR_FOUND" == false ]]; then
         success "No circular dependencies found"
     fi
@@ -245,8 +310,14 @@ cmd_circular() {
 
 # Orphans command
 cmd_orphans() {
-    info "Finding orphaned packages..."
-    echo ""
+    local json=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --json) json=1 ;;
+            *) echo "Unknown option: $arg" >&2; exit 2 ;;
+        esac
+    done
+    (( json )) || { info "Finding orphaned packages..."; echo ""; }
 
     # Get all installed packages
     ALL_PACKAGES=$(pql)
@@ -264,6 +335,19 @@ cmd_orphans() {
         fi
         ORPHANS+=("$pkg")
     done
+
+    if (( json )); then
+        printf '{"orphans":['
+        local first=1 orphan size
+        for orphan in "${ORPHANS[@]}"; do
+            size=$(qi "$orphan" 2>/dev/null | grep "Installed Size" | cut -d: -f2 | tr -d ' ' || echo "unknown")
+            (( first )) && first=0 || printf ','
+            printf '\n    {"name":"%s","installed_size":"%s"}' \
+                "$(json_escape "$orphan")" "$(json_escape "$size")"
+        done
+        printf '\n  ],"count":%s}\n' "${#ORPHANS[@]}"
+        return 0
+    fi
 
     if [[ ${#ORPHANS[@]} -eq 0 ]]; then
         success "No orphaned packages found"
@@ -367,8 +451,8 @@ cmd_whatif() {
 case "${1:-help}" in
     analyze)   shift; cmd_analyze "$@" ;;
     tree)      shift; cmd_tree "$@" ;;
-    circular)  cmd_circular ;;
-    orphans)   cmd_orphans ;;
+    circular)  shift; cmd_circular "$@" ;;
+    orphans)   shift; cmd_orphans "$@" ;;
     why)       shift; cmd_why "$@" ;;
     whatif)    shift; cmd_whatif "$@" ;;
     help|--help|-h) usage ;;
